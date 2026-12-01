@@ -1,6 +1,8 @@
 # qontinui-mcp
 
-Lightweight MCP server for [Qontinui Runner](https://github.com/qontinui/qontinui-runner) - enables AI-driven visual automation.
+Lightweight MCP server for [Qontinui Runner](https://github.com/qontinui/qontinui-runner). It is the door through which an AI agent drives the runner: loading and running workflows, executing verification tests, reading task runs, logs, screenshots and DOM captures, and streaming execution events.
+
+Qontinui is a **software factory**: AI agents develop software autonomously and in parallel against a digital twin of the software-development process, governed by served policy, gates and evidence. The runner is the factory's execution host, and this server gives agents a typed, permission-controlled MCP interface to it. (Qontinui started as model-based GUI automation, and the [`qontinui`](https://github.com/qontinui/qontinui) library still carries that capability.)
 
 ## Installation
 
@@ -37,13 +39,17 @@ from, so without it the server falls back to that arbitrary directory (and logs
 a warning): results and logs would be read from, and written to, wherever the
 client happened to start.
 
-3. **Run workflows via AI**
+3. **Drive the runner via AI**
 
 The AI can now:
 - Load workflow configuration files
-- Run visual automation workflows
-- Monitor execution status
+- Run workflows and verification tests
+- Monitor execution status and read task runs, logs and captures
 - Control which monitor to use
+
+The tool tables below cover the main groups; the server also exposes further
+tools (state-machine, page-spec and memory tools among them). Ask the server
+for its full tool list (`tools/list`) for the authoritative set.
 
 ## Configuration
 
@@ -405,7 +411,7 @@ QontinuiClient (HTTP Client)
 qontinui-runner (Desktop App, port 9876)
     |
     v
-Python Subprocess (Qontinui Execution)
+Python Subprocess (workflow execution)
 ```
 
 The MCP server is a thin wrapper that:
