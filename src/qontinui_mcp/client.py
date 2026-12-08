@@ -6,9 +6,11 @@ import json
 import logging
 import os
 import shutil
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from types import MappingProxyType
+from typing import Any, Callable, Final, Literal
 from urllib.parse import quote
 
 import httpx
@@ -78,6 +80,25 @@ MAX_HISTORY_RUNS = 10
 # WSL's DNS-tunnelling stub or the Windows host's vEthernet IP, neither of which
 # the runner binds; see the README for reaching a Windows runner from WSL.
 LOOPBACK_HOST = "127.0.0.1"
+
+
+# The app a state-machine load drives. Plan
+# 2026-12-08-the-ui-bridge-runtime-runs-five-of-the-nineteen-transition-actions-the-api-stores
+# (D4) gives the runner's ``/state-machine/load`` route a required ``target``;
+# until qontinui-runner carries that change (the plan's Phase 1), the runner
+# ignores the field and drives its own webview.
+StateMachineTarget = Literal["sdk", "runner"]
+
+# What each target drives, read-only. The MCP tool's schema, its description and
+# its refusal are all built from this table. Its keys must equal
+# ``StateMachineTarget``'s values: mypy refuses a key outside the type but not a
+# value with no key, so tests/test_state_machine_targets.py checks both.
+STATE_MACHINE_TARGETS: Final[Mapping[StateMachineTarget, str]] = MappingProxyType(
+    {
+        "sdk": "the app connected to the runner's UI Bridge SDK",
+        "runner": "the runner's own webview",
+    }
+)
 
 
 def convert_wsl_path(wsl_path: str) -> str:
@@ -1732,16 +1753,22 @@ class QontinuiClient:
     # State Machine Operations
     # -------------------------------------------------------------------------
 
-    async def load_state_machine(self, config: dict[str, Any]) -> RunnerResponse:
+    async def load_state_machine(
+        self, config: dict[str, Any], *, target: StateMachineTarget
+    ) -> RunnerResponse:
         """Load a UI Bridge state machine configuration.
 
         Args:
             config: The state machine configuration JSON.
+            target: The app the machine's transitions drive, sent beside
+                ``config``: a key of ``STATE_MACHINE_TARGETS``, which says what
+                each one drives. A runner without the plan's Phase 1 ignores
+                it and drives its own webview.
         """
         return await self._request(
             "POST",
             "/state-machine/load",
-            {"config": config},
+            {"config": config, "target": target},
             timeout=30.0,
         )
 

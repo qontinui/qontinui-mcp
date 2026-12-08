@@ -12,7 +12,7 @@ import json
 import logging
 import time
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, TypeGuard
 from urllib.parse import quote
 
 from mcp import types
@@ -20,7 +20,7 @@ from mcp.server import Server
 from mcp.server.stdio import stdio_server
 
 from . import prompts as prompt_builders
-from .client import QontinuiClient
+from .client import STATE_MACHINE_TARGETS, QontinuiClient, StateMachineTarget
 from .permissions import (
     check_permission,
     get_tool_permission_level,
@@ -120,6 +120,27 @@ async def get_tools_with_cache() -> list[types.Tool]:
 # -----------------------------------------------------------------------------
 # Tool Definitions
 # -----------------------------------------------------------------------------
+
+# The accepted state-machine load targets and what each drives, worded once for
+# the load_state_machine tool's description, its schema and its refusal.
+_STATE_MACHINE_TARGETS_TEXT = " or ".join(
+    f"'{target}' ({drives})" for target, drives in STATE_MACHINE_TARGETS.items()
+)
+
+# The runner side of the target contract is a separate change (the plan's
+# Phase 1, qontinui-runner). Until a runner carries it, the load succeeds and
+# drives the runner's own webview whatever target says, and the reply cannot
+# tell the two apart, so the tool says so where an agent reads it.
+_TARGET_NOT_YET_HONOURED = (
+    "A runner that predates target support ignores it and drives its own "
+    "webview, and its reply does not say so."
+)
+
+
+def _is_state_machine_target(value: object) -> TypeGuard[StateMachineTarget]:
+    """Whether ``value`` is one of ``STATE_MACHINE_TARGETS`` (the plan's D4 load contract)."""
+    return isinstance(value, str) and value in STATE_MACHINE_TARGETS
+
 
 TOOLS = [
     types.Tool(
@@ -1004,16 +1025,25 @@ TOOLS = [
         name="load_state_machine",
         description="Load a UI Bridge state machine configuration into the runner. "
         "The config should be the JSON export from the web UI's state machine builder, "
-        "compatible with UIBridgeRuntime.from_dict().",
+        "compatible with UIBridgeRuntime.from_dict(). "
+        "target is required and names the app the machine's transitions drive: "
+        f"{_STATE_MACHINE_TARGETS_TEXT}. {_TARGET_NOT_YET_HONOURED}",
         inputSchema={
             "type": "object",
             "properties": {
                 "config": {
                     "type": "object",
+                    "minProperties": 1,
                     "description": "The state machine configuration JSON (exported from web UI).",
                 },
+                "target": {
+                    "type": "string",
+                    "enum": list(STATE_MACHINE_TARGETS),
+                    "description": "The app the machine's transitions drive: "
+                    f"{_STATE_MACHINE_TARGETS_TEXT}. {_TARGET_NOT_YET_HONOURED}",
+                },
             },
-            "required": ["config"],
+            "required": ["config", "target"],
         },
     ),
     types.Tool(
@@ -2284,17 +2314,41 @@ async def call_tool(name: str, arguments: dict[str, Any]) -> list[types.TextCont
         # State Machine tools
         elif name == "load_state_machine":
             config = arguments.get("config")
-            if not config:
+            if not isinstance(config, dict) or not config:
                 return [
                     types.TextContent(
                         type="text",
                         text=json.dumps(
-                            {"success": False, "error": "config is required"},
+                            {
+                                "success": False,
+                                "error": "config is required; it must be a "
+                                "non-empty JSON object",
+                            },
                             indent=2,
                         ),
                     )
                 ]
-            response = await qontinui.load_state_machine(config)
+            target = arguments.get("target")
+            if not _is_state_machine_target(target):
+                problem = (
+                    "target is required"
+                    if target is None
+                    else f"target {target!r} is not accepted"
+                )
+                return [
+                    types.TextContent(
+                        type="text",
+                        text=json.dumps(
+                            {
+                                "success": False,
+                                "error": f"{problem}; it must be "
+                                f"{_STATE_MACHINE_TARGETS_TEXT}",
+                            },
+                            indent=2,
+                        ),
+                    )
+                ]
+            response = await qontinui.load_state_machine(config, target=target)
             return [
                 types.TextContent(
                     type="text", text=json.dumps(response.__dict__, indent=2)
