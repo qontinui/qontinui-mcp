@@ -24,6 +24,11 @@ from qontinui_mcp.permissions import (
 )
 from qontinui_mcp.server import call_tool
 
+# A port nothing listens on. The HTTP layer is faked, so a request that escapes
+# the fake fails to connect instead of reaching a live runner on 9876.
+NO_RUNNER_PORT = 1
+
+
 # ---------------------------------------------------------------------------
 # Permission level assignment
 # ---------------------------------------------------------------------------
@@ -44,7 +49,7 @@ def test_project_current_scenario_is_read_only() -> None:
 
 def test_project_scenarios_calls_correct_endpoint() -> None:
     """Verify project_scenarios hits GET /scenarios/projection?ir_doc_id=..."""
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
 
     async def fake_request(
         method: str,
@@ -66,7 +71,7 @@ def test_project_scenarios_calls_correct_endpoint() -> None:
 
 def test_project_current_scenario_calls_correct_endpoint() -> None:
     """Verify project_current_scenario hits GET /scenarios/current?ir_doc_id=..."""
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
 
     async def fake_request(
         method: str,
@@ -91,7 +96,7 @@ def test_project_current_scenario_calls_correct_endpoint() -> None:
 
 def test_project_scenarios_quotes_special_characters() -> None:
     """ir_doc_id with characters that need URL encoding must be quoted."""
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     seen_endpoint: dict[str, str] = {}
 
     async def fake_request(

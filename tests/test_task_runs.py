@@ -34,6 +34,11 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from qontinui_mcp.client import QontinuiClient, RunnerResponse
 from qontinui_mcp.server import call_tool
 
+# A port nothing listens on. The HTTP layer is faked, so a request that escapes
+# the fake fails to connect instead of reaching a live runner on 9876.
+NO_RUNNER_PORT = 1
+
+
 # ---------------------------------------------------------------------------
 # _request shape handling
 # ---------------------------------------------------------------------------
@@ -66,7 +71,7 @@ def _patch_get(client: QontinuiClient, body: Any, status_code: int = 200) -> Any
 
 def test_request_unwraps_standard_envelope() -> None:
     """A body with a top-level "success" key is unwrapped as before."""
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     with _patch_get(client, {"success": True, "data": [1, 2, 3], "error": None}):
         result = asyncio.run(client._request("GET", "/task-runs"))
 
@@ -83,7 +88,7 @@ def test_request_treats_dict_without_success_key_as_payload() -> None:
     """A dict body with no "success" key (the new /task-runs/running shape)
     is treated as the payload itself, not fabricated into a blank failure.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     body = {
         "scope": "workflow task-runs on API port 9876; NOT a session census",
         "task_runs": [{"id": "t1", "status": "running"}],
@@ -100,7 +105,7 @@ def test_request_wraps_bare_list_body() -> None:
     """A bare JSON array body is wrapped so `data` stays a dict, and is
     never turned into an unexplained failure.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     with _patch_get(client, [{"id": "t1"}]):
         result = asyncio.run(client._request("GET", "/task-runs/running"))
 
@@ -114,7 +119,7 @@ def test_request_never_produces_blank_failure_for_non_envelope_body() -> None:
     dict.get("success", False) silently returning False with no exception
     and no error message, discarding the real payload.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     bodies: list[Any] = [
         {"scope": "x", "task_runs": []},
         [],
@@ -153,7 +158,7 @@ def test_get_task_runs_running_surfaces_scope_and_task_runs() -> None:
     """status="running" hits /task-runs/running and normalizes the new
     {"scope", "task_runs"} envelope into the caller-facing shape.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     scope_text = "workflow task-runs on API port 9876; NOT a session census"
     fake = _fake_request_returning(
         {
@@ -179,7 +184,7 @@ def test_get_task_runs_running_empty_list_still_carries_scope() -> None:
     """The exact incident scenario: an empty task_runs list must still carry
     the scope caution rather than looking like an unqualified "idle" signal.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     scope_text = "workflow task-runs on API port 9876; NOT a session census"
     fake = _fake_request_returning(
         {
@@ -202,7 +207,7 @@ def test_get_task_runs_default_status_hits_plain_task_runs_endpoint() -> None:
     no scope -- the caller-facing shape must still be coherent with the
     "running" path: {"task_runs": [...], "scope": None}.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     fake = _fake_request_returning(
         {
             "/task-runs": RunnerResponse(
@@ -225,7 +230,7 @@ def test_get_task_runs_non_running_status_also_hits_plain_endpoint() -> None:
     """Any status other than "running" routes to /task-runs (the runner has
     no server-side status filter there), normalized the same way.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     fake = _fake_request_returning(
         {"/task-runs": RunnerResponse(success=True, data=cast(Any, []))}
     )
@@ -239,7 +244,7 @@ def test_get_task_runs_passes_through_request_failure() -> None:
     """A transport failure must not be swallowed into a normalized-but-empty
     success -- the original error is returned untouched.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     fake = _fake_request_returning(
         {
             "/task-runs/running": RunnerResponse(

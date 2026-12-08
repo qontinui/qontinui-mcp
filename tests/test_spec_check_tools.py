@@ -39,6 +39,11 @@ from qontinui_mcp.permissions import (
 )
 from qontinui_mcp.server import call_tool
 
+# A port nothing listens on. The HTTP layer is faked, so a request that escapes
+# the fake fails to connect instead of reaching a live runner on 9876.
+NO_RUNNER_PORT = 1
+
+
 # ---------------------------------------------------------------------------
 # Permission level assignment
 # ---------------------------------------------------------------------------
@@ -120,7 +125,7 @@ def test_check_page_spec_posts_camel_case_page_id() -> None:
     /spec/validate). The MCP tool's argument name is still snake_case
     by Python convention.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     capture: dict[str, Any] = {}
     with _patch_raw_http(client, capture, {"pageId": "settings-general"}):
         result = asyncio.run(client.check_page_spec("settings-general"))
@@ -134,7 +139,7 @@ def test_check_page_spec_posts_camel_case_page_id() -> None:
 
 def test_list_page_specs_hits_spec_list() -> None:
     """list_page_specs → GET /spec/list (pure forwarder)."""
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     capture: dict[str, Any] = {}
     with _patch_raw_http(client, capture, {"specs": []}):
         result = asyncio.run(client.list_page_specs())
@@ -146,7 +151,7 @@ def test_list_page_specs_hits_spec_list() -> None:
 
 def test_describe_page_spec_url_encodes_id() -> None:
     """describe_page_spec → GET /spec/page/{quote(id, safe='')}."""
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     capture: dict[str, Any] = {}
     with _patch_raw_http(client, capture, {"version": 1}):
         asyncio.run(client.describe_page_spec("weird/id with spaces"))
@@ -162,7 +167,7 @@ def test_validate_page_spec_posts_camel_case_pageid() -> None:
     The runner's ValidateBody is #[serde(rename_all="camelCase")] with no
     snake_case alias — a page_id body silently 400s.
     """
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     capture: dict[str, Any] = {}
     with _patch_raw_http(client, capture, {"ok": True, "violations": []}):
         result = asyncio.run(client.validate_page_spec("settings-general"))
@@ -176,7 +181,7 @@ def test_validate_page_spec_posts_camel_case_pageid() -> None:
 
 def test_raw_request_surfaces_404_body_verbatim() -> None:
     """An un-spec'd page returns a non-2xx SpecError body — surface it."""
-    client = QontinuiClient(host="localhost", port=9876)
+    client = QontinuiClient(host="localhost", port=NO_RUNNER_PORT)
     capture: dict[str, Any] = {}
     envelope = {"ok": False, "reason": "spec-not-found", "pageId": "nope"}
     with _patch_raw_http(client, capture, envelope, status_code=404):
