@@ -17,6 +17,8 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
 packages = [{include = "qontinui_mcp", from = "src"}]
+# 2.4.0 added solver.min-release-age (poetry.toml). An older Poetry ignores it without a word.
+requires-poetry = ">=2.4"
 
 [tool.poetry.scripts]
 qontinui-mcp = "qontinui_mcp.server:run"
