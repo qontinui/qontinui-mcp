@@ -28,8 +28,10 @@ pin = "declared-adaptation"
 
 [[tools]]
 # Every step runs poetry, so the runner provisions it rather than trusting the
-# node's PATH. 2.3.2 is the release that wrote poetry.lock (lock-version 2.1);
-# `check --lock` needs poetry >= 1.6.
+# node's PATH. The first line of poetry.lock names the release that last wrote
+# it, which can be newer than this pin. A new lock has to stay readable by the
+# pinned release (`check --lock` and `install`). `check --lock` itself needs
+# poetry >= 1.6.
 name = "poetry"
 version = "2.3.2"
 
